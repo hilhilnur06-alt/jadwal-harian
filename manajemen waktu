@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Planner Harian</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .jadwal { margin-top: 20px; }
+        .blok { margin-bottom: 10px; padding: 10px; border: 1px solid #ccc; border-radius: 5px; }
+        label, select, input { margin: 5px 0; }
+    </style>
+</head>
+<body>
+    <h2>Planner Harian</h2>
+    <form id="plannerForm">
+        <label for="tanggal">Tanggal:</label>
+        <input type="date" id="tanggal" required>
+        <br>
+        <label for="hari">Hari:</label>
+        <select id="hari" required>
+            <option value="">Pilih Hari</option>
+            <option value="Senin">Senin</option>
+            <option value="Selasa">Selasa</option>
+            <option value="Rabu">Rabu</option>
+            <option value="Kamis">Kamis</option>
+            <option value="Jumat">Jumat</option>
+            <option value="Sabtu">Sabtu</option>
+            <option value="Minggu">Minggu</option>
+        </select>
+        <br>
+        <button type="submit">Buat Jadwal</button>
+    </form>
+    <div class="jadwal" id="jadwalFinal"></div>
+
+    <script>
+        // Simulasi data jadwal kuliah
+        const jadwalKuliah = {
+            Senin: [{ jam: "09:00 - 11:00", nama: "Kuliah Matematika" }],
+            Selasa: [{ jam: "10:00 - 12:00", nama: "Kuliah Fisika" }],
+            Rabu: [{ jam: "13:00 - 15:00", nama: "Kuliah Kimia" }],
+            Kamis: [{ jam: "08:00 - 10:00", nama: "Kuliah Biologi" }],
+            Jumat: [],
+            Sabtu: [],
+            Minggu: []
+        };
+
+        // Simulasi tugas dengan deadline
+        const tugasList = [
+            { nama: "Tugas Matematika", deadline: 2, estimasi: 2.5 },
+            { nama: "Tugas Fisika", deadline: 1, estimasi: 1 },
+            { nama: "Tugas Kimia", deadline: 4, estimasi: 3 },
+        ];
+
+        document.getElementById('plannerForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const tanggal = document.getElementById('tanggal').value;
+            const hari = document.getElementById('hari').value;
+            tampilkanJadwal(tanggal, hari);
+        });
+
+        function tampilkanJadwal(tanggal, hari) {
+            let jadwal = [];
+
+            // BLOK 1: KOMITMEN TETAP
+            if (hari === "Senin" || hari === "Rabu") {
+                jadwal.push({ jam: "07:00 - 08:00", nama: "B002 - Belajar Bahasa Inggris" });
+            }
+            if (hari === "Selasa" || hari === "Kamis") {
+                jadwal.push({ jam: "07:00 - 08:00", nama: "B001 - Belajar Bahasa Mandarin" });
+            }
+            if (hari === "Sabtu" || hari === "Minggu") {
+                jadwal.push({ jam: "07:00 - 09:00", nama: "R002 - Pekerjaan Rumah Besar" });
+            }
+
+            // Jadwal kuliah
+            (jadwalKuliah[hari] || []).forEach(j => jadwal.push(j));
+
+            jadwal.push({ jam: "12:30 - 13:00", nama: "Istirahat & Makan Siang" });
+            jadwal.push({ jam: "21:00 - 21:30", nama: "R001 - Pekerjaan Rumah Harian" });
+
+            // BLOK 2: PRIORITAS TUGAS
+            // Cari tugas dengan deadline <= 3 hari
+            const tugasMendesak = tugasList.filter(t => t.deadline <= 3);
+            let waktuKosong = [
+                { start: 8, end: 12.5 }, // 08:00 - 12:30
+                { start: 13, end: 21 }   // 13:00 - 21:00
+            ];
+
+            tugasMendesak.forEach(tugas => {
+                let durasi = tugas.estimasi > 1 ? 2.5 : 1.0;
+                let jamMulai = cariWaktuKosong(waktuKosong, durasi);
+                if (jamMulai !== null) {
+                    let jamAkhir = jamMulai + durasi;
+                    jadwal.push({ jam: formatJam(jamMulai) + " - " + formatJam(jamAkhir), nama: tugas.nama });
+                    waktuKosong = updateWaktuKosong(waktuKosong, jamMulai, jamAkhir);
+                }
+            });
+
+            // BLOK 3: REVIEW & CADANGAN
+            let sisaJam = waktuKosong.reduce((acc, w) => acc + (w.end - w.start), 0);
+            if (sisaJam > 1.5) {
+                let jamMulai = cariWaktuKosong(waktuKosong, 1.5);
+                if (jamMulai !== null) {
+                    jadwal.push({ jam: formatJam(jamMulai) + " - " + formatJam(jamMulai + 1.5), nama: "Review Materi Kuliah" });
+                    waktuKosong = updateWaktuKosong(waktuKosong, jamMulai, jamMulai + 1.5);
+                }
+                // Sisa waktu bebas
+                waktuKosong.forEach(w => {
+                    if (w.end - w.start > 0.5) {
+                        jadwal.push({ jam: formatJam(w.start) + " - " + formatJam(w.end), nama: "Waktu Bebas" });
+                    }
+                });
+            }
+
+            // Tampilkan jadwal
+            let html = `<h3>Jadwal untuk ${hari}, ${tanggal}</h3>`;
+            jadwal.sort((a, b) => a.jam.localeCompare(b.jam));
+            jadwal.forEach(j => {
+                html += `<div class="blok"><strong>${j.jam}</strong><br>${j.nama}</div>`;
+            });
+            document.getElementById('jadwalFinal').innerHTML = html;
+        }
+
+        // Helper: cari waktu kosong yang cukup untuk durasi tertentu
+        function cariWaktuKosong(waktuKosong, durasi) {
+            for (let w of waktuKosong) {
+                if (w.end - w.start >= durasi) {
+                    return w.start;
+                }
+            }
+            return null;
+        }
+        // Helper: update waktu kosong setelah dialokasikan
+        function updateWaktuKosong(waktuKosong, mulai, akhir) {
+            let hasil = [];
+            for (let w of waktuKosong) {
+                if (mulai > w.start) hasil.push({ start: w.start, end: mulai });
+                if (akhir < w.end) hasil.push({ start: akhir, end: w.end });
+            }
+            return hasil;
+        }
+        // Helper: format jam desimal ke HH:MM
+        function formatJam(jam) {
+            let h = Math.floor(jam);
+            let m = Math.round((jam - h) * 60);
+            return `${h.toString().padStart(2, '0')}:${m.toString().padStart(2, '0')}`;
+        }
+    </script>
+</body>
+</html>
